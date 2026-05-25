@@ -1,0 +1,71 @@
+pipeline {
+    agent any
+
+    environment {
+        REGISTRY = 'docker.io'
+        IMAGE_NAME = 'mcp-simple'
+        DOCKER_IMAGE = "${REGISTRY}/${params.DOCKER_USERNAME}/${IMAGE_NAME}:${GIT_COMMIT.substring(0, 8)}"
+        K3S_MANIFEST_PATH = 'deploy/k3s-deployment.yaml'
+    }
+
+    parameters {
+        string(name: 'DOCKER_USERNAME', defaultValue: '', description: 'Docker Hub username')
+        string(name: 'DOCKER_PASSWORD', defaultValue: '', description: 'Docker Hub password')
+        booleanParam(name: 'DEPLOY_TO_K3S', defaultValue: false, description: 'Deploy to K3s cluster')
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                script {
+                    docker.build(DOCKER_IMAGE, "-f deploy/Dockerfile .")
+                }
+            }
+        }
+
+        stage('Push to Registry') {
+            steps {
+                script {
+                    withCredentials([usernamePassword(credentialsId: 'docker-hub', usernameVariable: 'USERNAME', passwordVariable: 'PASSWORD')]) {
+                        sh """
+                            echo $PASSWORD | docker login -u $USERNAME --password-stdin ${REGISTRY}
+                            docker push ${DOCKER_IMAGE}
+                            docker tag ${DOCKER_IMAGE} ${REGISTRY}/${params.DOCKER_USERNAME}/${IMAGE_NAME}:latest
+                            docker push ${REGISTRY}/${params.DOCKER_USERNAME}/${IMAGE_NAME}:latest
+                            docker logout
+                        """
+                    }
+                }
+            }
+        }
+
+        stage('Deploy to K3s') {
+            when {
+                expression { return params.DEPLOY_TO_K3S == true }
+            }
+            steps {
+                script {
+                    withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+                        sh """
+                            kubectl apply -f deploy/k3s-deployment.yaml
+                            kubectl set image deployment/mcp-simple mcp-simple=${DOCKER_IMAGE}
+                            kubectl rollout status deployment/mcp-simple
+                        """
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            cleanWs()
+        }
+    }
+}

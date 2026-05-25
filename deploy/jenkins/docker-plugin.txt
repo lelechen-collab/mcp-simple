@@ -1,0 +1,4 @@
+docker-plugin:latest
+pipeline-utility-steps:latest
+github-branch-source:latest
+credentials-binding:latest

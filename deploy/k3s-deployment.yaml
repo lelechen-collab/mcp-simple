@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mcp-simple
+  labels:
+    app: mcp-simple
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mcp-simple
+  template:
+    metadata:
+      labels:
+        app: mcp-simple
+    spec:
+      containers:
+        - name: mcp-simple
+          image: mcp-simple:latest
+          ports:
+            - containerPort: 8000
+          env:
+            - name: SIMPLE_ADDRESS
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-simple-secrets
+                  key: simple_address
+            - name: SIMPLE_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-simple-secrets
+                  key: simple_username
+            - name: SIMPLE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-simple-secrets
+                  key: simple_password
+            - name: SIMPLE_TIMEOUT
+              valueFrom:
+                secretKeyRef:
+                  name: mcp-simple-secrets
+                  key: simple_timeout
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mcp-simple-service
+spec:
+  selector:
+    app: mcp-simple
+  ports:
+    - protocol: TCP
+      port: 80
+      targetPort: 8000
+  type: ClusterIP
