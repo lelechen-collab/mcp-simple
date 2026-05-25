@@ -35,13 +35,14 @@ uv run python -m simple.simple_mcp_server
 ```python
 import asyncio
 from simple.simple_client import AsyncSimpleClient, format_datetime
+from utils.logger import logger
 
 async def main():
     # 创建客户端实例（自动从环境变量加载配置）
     async with AsyncSimpleClient() as client:
         # 使用客户端方法...
         models = await client.get_valid_models(factory_id=31)
-        print(models)
+        logger.info(f"Models result: {models}")
 
 asyncio.run(main())
 ```
@@ -92,7 +93,7 @@ async with AsyncSimpleClient() as client:
     
     # 遍历模型
     for model in models:
-        print(f"ID: {model['id']}, Name: {model['mdName']}")
+        logger.info(f"ID: {model['id']}, Name: {model['mdName']}")
 ```
 
 **返回值结构：**
@@ -160,9 +161,9 @@ async with AsyncSimpleClient() as client:
     result = await client.start_auto_writeback_task(task_id=12345)
     
     if result["code"] == 200:
-        print(f"任务启动成功: {result['data']['name']}")
+        logger.info(f"任务启动成功: {result['data']['name']}")
     else:
-        print(f"任务启动失败: {result.get('message')}")
+        logger.error(f"任务启动失败: {result.get('message')}")
 ```
 
 #### 4. 删除回写任务
@@ -176,7 +177,7 @@ async def delete_auto_writeback_task(task_id: int) -> dict
 ```python
 async with AsyncSimpleClient() as client:
     result = await client.delete_auto_writeback_task(task_id=12345)
-    print(f"删除结果: {result}")
+    logger.info(f"删除结果: {result}")
 ```
 
 #### 5. 批量执行回写任务
@@ -238,6 +239,7 @@ starttime = format_datetime("2025-01-01")
 ```python
 import asyncio
 from simple.simple_client import AsyncSimpleClient, format_datetime
+from utils.logger import logger
 
 async def complete_workflow():
     """完整的回写任务工作流示例"""
@@ -247,10 +249,10 @@ async def complete_workflow():
         models = await client.get_valid_models(factory_id, "仿真回写")
         
         if not models:
-            print("未找到有效模型")
+            logger.warning("未找到有效模型")
             return
         
-        print(f"找到 {len(models)} 个模型")
+        logger.info(f"找到 {len(models)} 个模型")
         
         # 2. 准备时间参数
         starttime = format_datetime("2025-01-01")
@@ -273,19 +275,19 @@ async def complete_workflow():
                 )
                 
                 task_id = create_result["data"]["id"]
-                print(f"创建任务成功: {task_name} (ID: {task_id})")
+                logger.info(f"创建任务成功: {task_name} (ID: {task_id})")
                 
                 # 启动任务
                 await asyncio.sleep(2)  # 避免请求过于频繁
                 start_result = await client.start_auto_writeback_task(task_id)
                 
                 if start_result["code"] == 200:
-                    print(f"启动任务成功: {task_name}")
+                    logger.info(f"启动任务成功: {task_name}")
                 else:
-                    print(f"启动任务失败: {task_name}")
+                    logger.error(f"启动任务失败: {task_name}")
                 
             except Exception as e:
-                print(f"处理模型 {model.get('mdName', 'Unknown')} 时出错: {str(e)}")
+                logger.error(f"处理模型 {model.get('mdName', 'Unknown')} 时出错: {str(e)}")
 
 asyncio.run(complete_workflow())
 ```
@@ -300,6 +302,7 @@ asyncio.run(complete_workflow())
 import asyncio
 from fastmcp import Client
 from fastmcp.client.transports import SSETransport
+from utils.logger import logger
 
 async def main():
     transport = SSETransport(url="http://localhost:8001/sse")
@@ -308,11 +311,11 @@ async def main():
     async with client:
         # 获取工具列表
         tools = await client.list_tools()
-        print(f"可用工具: {[t.name for t in tools]}")
+        logger.info(f"可用工具: {[t.name for t in tools]}")
         
         # 调用工具
         result = await client.call_tool("get_valid_models", {"factory_id": 31})
-        print(result)
+        logger.info(f"工具调用结果: {result}")
 
 asyncio.run(main())
 ```

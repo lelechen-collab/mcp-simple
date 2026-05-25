@@ -1,0 +1,86 @@
+stages:
+  - install
+  - lint
+  - test
+  - build
+  - deploy
+
+variables:
+  DOCKER_REGISTRY: registry.gitlab.com
+  IMAGE_NAME: $CI_REGISTRY_IMAGE/mcp-simple
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+  DOCKER_COMPOSE_FILE: deploy/docker-compose.yml
+
+install_dependencies:
+  stage: install
+  image: ghcr.io/astral-sh/uv:0.4.24-python3.11-slim
+  script:
+    - uv sync --frozen
+  artifacts:
+    paths:
+      - .venv/
+    expire_in: 1 week
+
+lint_code:
+  stage: lint
+  image: ghcr.io/astral-sh/uv:0.4.24-python3.11-slim
+  dependencies:
+    - install_dependencies
+  script:
+    - uv run flake8 simple/ utils/ --max-line-length=120
+    - uv run black --check simple/ utils/
+    - uv run isort --check simple/ utils/
+
+run_tests:
+  stage: test
+  image: ghcr.io/astral-sh/uv:0.4.24-python3.11-slim
+  dependencies:
+    - install_dependencies
+  before_script:
+    - cp .env.example .env 2>/dev/null || true
+  script:
+    - uv run pytest tests/ -v --tb=short
+
+build_docker:
+  stage: build
+  image: docker:24.0.6
+  services:
+    - docker:24.0.6-dind
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - docker build -t $IMAGE_NAME:$IMAGE_TAG -f deploy/Dockerfile .
+    - docker push $IMAGE_NAME:$IMAGE_TAG
+    - docker tag $IMAGE_NAME:$IMAGE_TAG $IMAGE_NAME:latest
+    - docker push $IMAGE_NAME:latest
+  only:
+    - main
+
+deploy_docker_compose:
+  stage: deploy
+  image: docker:24.0.6
+  services:
+    - docker:24.0.6-dind
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - apk add --no-cache docker-compose
+    - echo "SIMPLE_PASSWORD=$SIMPLE_PASSWORD" > .env
+    - echo "IMAGE_NAME=$IMAGE_NAME" >> .env
+    - echo "IMAGE_TAG=$IMAGE_TAG" >> .env
+  script:
+    - docker-compose -f $DOCKER_COMPOSE_FILE pull mcp-simple
+    - docker-compose -f $DOCKER_COMPOSE_FILE up -d mcp-simple
+    - docker-compose -f $DOCKER_COMPOSE_FILE logs mcp-simple
+  only:
+    - main
+  when: manual
+
+cache:
+  paths:
+    - .venv/
+    - __pycache__/
+    - .pytest_cache/
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_BRANCH
